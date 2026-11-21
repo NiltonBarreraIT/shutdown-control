@@ -54,6 +54,11 @@ class DeploymentConfigurationTest(unittest.TestCase):
                            'plan-state', 'plan-date'):
             self.assertIn(f'id="{element_id}"', page)
         self.assertIn('<details id="plan-import"', page)
+        self.assertIn('id="plan-overdue-card"', page)
+        self.assertIn("['plan-search','plan-area','plan-ot','plan-op','plan-shift','plan-date']", script)
+        self.assertIn("$('plan-state').value='overdue'", script)
+        self.assertIn("$('plan-tracking').scrollIntoView", script)
+        self.assertIn('.metric-action', stylesheet)
         self.assertIn('isOverdue', script)
         self.assertIn('isUpcoming', script)
         self.assertIn('Sin reporte iniciado', script)

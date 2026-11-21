@@ -133,6 +133,26 @@ class PlanImportTest(unittest.TestCase):
                           result['tasks'][0]['raw_actual_progress'],
                           result['tasks'][0]['report_count']))
 
+    def test_finished_shutdown_displays_100_and_preserves_reported_progress(self):
+        task = app.plan_task({'ot': '100', 'activity': '0010', 'name': 'Operación',
+                              'start': '2026-11-05 08:00', 'finish': '2026-11-05 18:00',
+                              'planned_hh': 10})
+        with app.database() as conn:
+            user_id = conn.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
+        app.save_plan([task], 'finalizado.xlsx', 'xlsx', user_id)
+        with app.database() as conn:
+            conn.execute('''INSERT INTO reports
+              (id,submitted_at,ot,activity,progress,photos,flags)
+              VALUES (?,?,?,?,?,?,?)''',
+                         ('CIERRE-1', '2026-11-05 10:00', '100', '0010', 40, '[]', '[]'))
+
+        analytics = app.plan_payload({'cutoff': '2026-11-06'})['analytics']
+
+        self.assertEqual((100, 40, 40, True, 0),
+                         (analytics['display_actual'], analytics['reported_actual'],
+                          analytics['actual'], analytics['shutdown_complete'],
+                          analytics['display_variance']))
+
 
 if __name__ == '__main__':
     unittest.main()

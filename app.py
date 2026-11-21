@@ -848,7 +848,7 @@ def plan_payload(filters=None):
                       and (not filters.get('op') or task.get('activity') == filters['op'])
                       and (not filters.get('shift') or task.get('shift') == filters['shift'])]
     cutoff = progress_moment(filters.get('cutoff'), end_of_day=True) if filters.get('cutoff') else None
-    analytics = summarize(analysis_tasks, history, cutoff)
+    analytics = shutdown_display_summary(summarize(analysis_tasks, history, cutoff))
     operation_map = {(item['ot'], item['op']): item for item in analytics['operations']}
     for task in tasks:
         operation = operation_map.get((task['ot'], task['activity']))
@@ -903,7 +903,7 @@ def payload():
             seen_operations.add(key)
             synthetic_tasks.append({'ot': key[0], 'activity': key[1], 'name': '',
                                     'area': record['area'], 'shift': record['shift']})
-    consolidated = summarize(active_tasks or synthetic_tasks, records)
+    consolidated = shutdown_display_summary(summarize(active_tasks or synthetic_tasks, records))
     ot_progress = {item['ot']: item for item in consolidated['work_orders']}
     ot_latest = {}
     for r in records:
@@ -919,9 +919,33 @@ def payload():
     return {'reports': records, 'ots': list(ot_latest.values()), 'areas': areas,
             'last_sync': dict(last) if last else None,
             'counts': {'reports': len(records), 'ots': len(ot_latest),
-                       'progress': consolidated['actual'],
+                       'progress': consolidated['display_actual'],
+                       'reported_progress': consolidated['reported_actual'],
+                       'shutdown_complete': consolidated['shutdown_complete'],
                        'flagged': sum(bool(r['flags']) for r in ot_latest.values()),
                        'pending': pending_count}}
+
+
+def shutdown_display_summary(summary):
+    """Add the executive progress shown after the active plan has finished.
+
+    The report-derived value remains available as ``reported_actual`` so closing
+    the shutdown never rewrites or hides the operational evidence.
+    """
+    result = dict(summary)
+    reported_actual = float(summary.get('actual') or 0.0)
+    counts = summary.get('counts') or {}
+    shutdown_complete = bool(counts.get('ops')) and float(summary.get('planned') or 0.0) >= 99.999
+    display_actual = 100.0 if shutdown_complete else reported_actual
+    planned = float(summary.get('planned') or 0.0)
+    result.update({
+        'reported_actual': reported_actual,
+        'display_actual': display_actual,
+        'display_variance': display_actual - planned,
+        'display_spi': display_actual / planned if planned > 0 else None,
+        'shutdown_complete': shutdown_complete,
+    })
+    return result
 
 
 class Handler(BaseHTTPRequestHandler):

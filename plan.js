@@ -52,15 +52,18 @@ async function api(path,options={}){const response=await fetch(path,options);if(
 function fillSelect(id,values,fallback){$(id).innerHTML=`<option value="">${fallback}</option>${values.map(value=>`<option value="${escapeHTML(value)}">${escapeHTML(value)}</option>`).join('')}`}
 function renderPhaseTwo(tasks,now){
   const metrics=plan.analytics||programMetrics(tasks,now);
+  const actual=metrics.display_actual??metrics.actual,variance=metrics.display_variance??metrics.variance;
   $('plan-planned').textContent=`${metrics.planned.toFixed(1)}%`;
-  $('plan-actual').textContent=`${metrics.actual.toFixed(1)}%`;
+  $('plan-actual').textContent=`${actual.toFixed(1)}%`;
   $('plan-bhp-estimate').textContent=metrics.estimated_bhp===null||metrics.estimated_bhp===undefined?'Sin HH':`${metrics.estimated_bhp.toFixed(1)}%`;
-  $('plan-variance').textContent=`${metrics.variance>=0?'+':''}${metrics.variance.toFixed(1)} pp`;
+  $('plan-variance').textContent=`${variance>=0?'+':''}${variance.toFixed(1)} pp`;
   $('plan-variance-detail').textContent=metrics.counts?.over_100_ops?`${metrics.counts.over_100_ops} OP con acumulado superior a 100%`:'Acumulado validado por OT/OP';
-  $('plan-method').textContent=`Ponderación utilizada: ${metrics.method==='planned_hh'?'HH planificadas':metrics.method==='duration'?'duración programada':'uniforme'}. Los incrementos originales se conservan para auditoría.`;
+  $('plan-method').textContent=metrics.shutdown_complete
+    ? `Shutdown finalizado: avance ejecutivo cerrado en 100%. Avance reportado al cierre: ${Number(metrics.reported_actual||0).toFixed(1)}%; los incrementos originales se conservan para auditoría.`
+    : `Ponderación utilizada: ${metrics.method==='planned_hh'?'HH planificadas':metrics.method==='duration'?'duración programada':'uniforme'}. Los incrementos originales se conservan para auditoría.`;
   const health=$('plan-health');
-  health.className=`status ${metrics.planned===0?'neutral':metrics.variance>=-5?'success':metrics.variance>=-15?'warn':'danger'}`;
-  health.textContent=metrics.planned===0?'Programa aún no iniciado':metrics.variance>=-5?'En línea':metrics.variance>=-15?'Atención':'Desviación crítica';
+  health.className=`status ${metrics.planned===0?'neutral':variance>=-5?'success':variance>=-15?'warn':'danger'}`;
+  health.textContent=metrics.shutdown_complete?'Shutdown finalizado':metrics.planned===0?'Programa aún no iniciado':variance>=-5?'En línea':variance>=-15?'Atención':'Desviación crítica';
   const forecast=metrics.projection?.base;
   if(forecast){
     $('plan-forecast').textContent=shortDate(forecast);
@@ -71,7 +74,7 @@ function renderPhaseTwo(tasks,now){
   }
 }
 function renderPhaseThree(tasks,now){
-  const metrics=plan.analytics||programMetrics(tasks,now),spi=metrics.spi??(metrics.planned>0?metrics.actual/metrics.planned:null);
+  const metrics=plan.analytics||programMetrics(tasks,now),spi=metrics.display_spi??metrics.spi??(metrics.planned>0?metrics.actual/metrics.planned:null);
   $('plan-spi').textContent=spi===null?'—':spi.toFixed(2);
   $('plan-maximum').textContent=metrics.projection?`${Number(metrics.projection.maximum_attainable||0).toFixed(1)}%`:'—';
   $('plan-hh-planned').textContent=Number(metrics.planned_hh||0).toLocaleString('es-CL',{maximumFractionDigits:1});

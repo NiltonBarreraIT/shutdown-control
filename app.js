@@ -46,10 +46,8 @@ function render(){
   $('users-nav').classList.toggle('hidden',current_user?.role!=='admin');
   $('n-ots').textContent=counts.ots??0;$('n-reports').textContent=counts.reports??0;$('n-flags').textContent=counts.flagged??0;
   $('n-progress').textContent=counts.progress===null||counts.progress===undefined?'—':fmt(counts.progress);
-  $('n-progress-detail').textContent=counts.shutdown_complete
-    ? `Shutdown finalizado · avance reportado ${fmt(counts.reported_progress)}`
-    : 'Promedio consolidado de OT/OP válidas*';
-  $('sync').textContent=last_sync?`Última sincronización: ${santiagoDate(last_sync.at)} hora de Santiago · ${last_sync.records} importado(s) · ${last_sync.pending||0} pendiente(s) · ${last_sync.discrepancies||0} discrepancia(s) OT · ${last_sync.conflicts||0} conflicto(s) · ${last_sync.errors||0} error(es) · ${last_sync.source}`:'Sin sincronización';
+  $('n-progress-detail').textContent='Avance consolidado de OT/OP válidas*';
+  $('sync').textContent=last_sync?`Última actualización: ${santiagoDate(last_sync.at)} hora de Santiago`:'Sin actualizaciones';
   const total=Math.max(...Object.values(areas),1);
   $('area-bars').innerHTML=Object.entries(areas).sort((a,b)=>b[1]-a[1]).map(([name,n])=>`<div><div class="bar-label"><span>${escapeHTML(name)}</span><b>${n} reportes</b></div><div class="bar-track"><div class="bar-fill" style="width:${n/total*100}%"></div></div></div>`).join('')||'<p class="empty">Importa el Excel para comenzar.</p>';
   const selected=$('area').value;

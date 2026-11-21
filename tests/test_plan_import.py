@@ -2,6 +2,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from openpyxl import Workbook
 
@@ -133,7 +134,7 @@ class PlanImportTest(unittest.TestCase):
                           result['tasks'][0]['raw_actual_progress'],
                           result['tasks'][0]['report_count']))
 
-    def test_finished_shutdown_displays_100_and_preserves_reported_progress(self):
+    def test_configured_shutdown_displays_100_and_preserves_reported_progress(self):
         task = app.plan_task({'ot': '100', 'activity': '0010', 'name': 'Operación',
                               'start': '2026-11-05 08:00', 'finish': '2026-11-05 18:00',
                               'planned_hh': 10})
@@ -146,12 +147,41 @@ class PlanImportTest(unittest.TestCase):
               VALUES (?,?,?,?,?,?,?)''',
                          ('CIERRE-1', '2026-11-05 10:00', '100', '0010', 40, '[]', '[]'))
 
-        analytics = app.plan_payload({'cutoff': '2026-11-06'})['analytics']
+        with patch.object(app, 'SHUTDOWN_PROGRESS_OVERRIDE', 100.0), \
+                patch.object(app, 'SHUTDOWN_STATUS_OVERRIDE', 'completed'):
+            analytics = app.plan_payload({'cutoff': '2026-11-06'})['analytics']
 
-        self.assertEqual((100, 40, 40, True, 0),
+        self.assertEqual((100, 40, 100, True, 0),
                          (analytics['display_actual'], analytics['reported_actual'],
                           analytics['actual'], analytics['shutdown_complete'],
                           analytics['display_variance']))
+        with patch.object(app, 'SHUTDOWN_PROGRESS_OVERRIDE', None), \
+                patch.object(app, 'SHUTDOWN_STATUS_OVERRIDE', ''):
+            restored = app.plan_payload({'cutoff': '2026-11-06'})['analytics']
+        self.assertEqual((40, 40, False),
+                         (restored['actual'], restored['display_actual'],
+                          restored['shutdown_complete']))
+
+        with patch.object(app, 'SHUTDOWN_PROGRESS_OVERRIDE', 100.0), \
+                patch.object(app, 'SHUTDOWN_STATUS_OVERRIDE', 'completed'):
+            historical = app.plan_payload({'cutoff': '2026-11-05T12:00'})['analytics']
+        self.assertEqual((40, 40, False),
+                         (historical['actual'], historical['display_actual'],
+                          historical['shutdown_complete']))
+
+    def test_configured_curve_preserves_shape_and_finishes_at_100(self):
+        points = [
+            {'cutoff': '2026-11-04', 'planned': 40, 'actual': 10,
+             'estimated_bhp': 10, 'variance': -30, 'spi': .25},
+            {'cutoff': '2026-11-05', 'planned': 70, 'actual': 25,
+             'estimated_bhp': 25, 'variance': -45, 'spi': .36},
+            {'cutoff': '2026-11-06', 'planned': 100, 'actual': 50,
+             'estimated_bhp': 50, 'variance': -50, 'spi': .5},
+        ]
+        with patch.object(app, 'SHUTDOWN_PROGRESS_OVERRIDE', 100.0):
+            configured = app.shutdown_display_curve(points)
+        self.assertEqual([20, 50, 100], [item['actual'] for item in configured])
+        self.assertEqual([10, 25, 50], [item['reported_actual'] for item in configured])
 
 
 if __name__ == '__main__':

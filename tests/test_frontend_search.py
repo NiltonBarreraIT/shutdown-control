@@ -32,7 +32,9 @@ class FrontendSearchTest(unittest.TestCase):
         javascript = (ROOT / 'app.js').read_text(encoding='utf-8')
         self.assertIn("timeZone:'America/Santiago'", javascript)
         self.assertIn("santiagoDate(last_sync.at)", javascript)
+        self.assertIn('Última actualización:', javascript)
         self.assertIn('hora de Santiago', javascript)
+        self.assertNotIn('last_sync.records', javascript)
 
 
 if __name__ == '__main__':

@@ -58,14 +58,15 @@ function renderPhaseTwo(tasks,now){
   $('plan-bhp-estimate').textContent=metrics.estimated_bhp===null||metrics.estimated_bhp===undefined?'Sin HH':`${metrics.estimated_bhp.toFixed(1)}%`;
   $('plan-variance').textContent=`${variance>=0?'+':''}${variance.toFixed(1)} pp`;
   $('plan-variance-detail').textContent=metrics.counts?.over_100_ops?`${metrics.counts.over_100_ops} OP con acumulado superior a 100%`:'Acumulado validado por OT/OP';
-  $('plan-method').textContent=metrics.shutdown_complete
-    ? `Shutdown finalizado: avance ejecutivo cerrado en 100%. Avance reportado al cierre: ${Number(metrics.reported_actual||0).toFixed(1)}%; los incrementos originales se conservan para auditoría.`
-    : `Ponderación utilizada: ${metrics.method==='planned_hh'?'HH planificadas':metrics.method==='duration'?'duración programada':'uniforme'}. Los incrementos originales se conservan para auditoría.`;
+  $('plan-method').textContent=`Ponderación utilizada: ${metrics.method==='planned_hh'?'HH planificadas':metrics.method==='duration'?'duración programada':'uniforme'}.`;
   const health=$('plan-health');
   health.className=`status ${metrics.planned===0?'neutral':variance>=-5?'success':variance>=-15?'warn':'danger'}`;
   health.textContent=metrics.shutdown_complete?'Shutdown finalizado':metrics.planned===0?'Programa aún no iniciado':variance>=-5?'En línea':variance>=-15?'Atención':'Desviación crítica';
   const forecast=metrics.projection?.base;
-  if(forecast){
+  if(metrics.shutdown_complete){
+    $('plan-forecast').textContent='Finalizado';
+    $('plan-forecast-detail').textContent='Programa completado';
+  }else if(forecast){
     $('plan-forecast').textContent=shortDate(forecast);
     $('plan-forecast-detail').textContent=`Base · ritmo ${Number(metrics.projection.daily_rate||0).toFixed(2)} pp/día`;
   }else{
@@ -143,7 +144,6 @@ if(typeof document!=='undefined'){
   ['plan-area','plan-ot','plan-op','plan-shift','plan-date'].forEach(id=>$(id).addEventListener('change',()=>{filter();refreshAnalytics()}));
   $('plan-table').addEventListener('click',event=>{const button=event.target.closest('.report-toggle');if(button)showOperationReports(button.dataset.ot,button.dataset.op)});
   $('op-reports-close').addEventListener('click',()=>$('op-reports-dialog').close());
-  $('bhp-cutoff').addEventListener('click',()=>{$('plan-date').value='2026-11-06T08:00';filter();refreshAnalytics()});
   $('plan-upload').addEventListener('click',async()=>{const file=$('plan-file').files[0];if(!file){toast('Seleccione un archivo Excel o XML',true);return}const type=file.name.toLowerCase().endsWith('.xml')?'application/xml':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';try{const result=await api('/api/plan/import',{method:'POST',headers:{'Content-Type':type,'X-Filename':file.name},body:file});toast(`${result.imported} tareas importadas`);plan=await api('/api/plan');render()}catch(error){toast(error.message,true)}});
   load();
 }

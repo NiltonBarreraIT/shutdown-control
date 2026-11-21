@@ -151,6 +151,8 @@ El login usa una cookie `HttpOnly` y `SameSite=Lax`, con expiración renovable p
 - `SESSION_IDLE_MINUTES`: duración de inactividad permitida; predeterminado `30`.
 - `LOGIN_MAX_ATTEMPTS`: intentos fallidos antes del bloqueo; predeterminado `5`.
 - `LOGIN_LOCK_MINUTES`: duración del bloqueo; predeterminado `15`.
+- `SHUTDOWN_PROGRESS_OVERRIDE`: porcentaje final configurado para una presentación de cierre. Si se deja vacío, se utilizan los reportes fuente sin modificación.
+- `SHUTDOWN_STATUS_OVERRIDE`: use `completed` para presentar el programa como finalizado. Si se deja vacío, el estado vuelve al cálculo normal.
 
 El token de Power Automate continúa siendo independiente y no utiliza las sesiones del dashboard.
 
@@ -178,7 +180,7 @@ La tercera fase incorpora una **Curva S** que reconstruye el avance real histór
 - `HH ejecutadas estimadas = Σ(trabajadores × horas reportadas)`; nunca se utilizan como peso planificado.
 - Cada corte histórico excluye reportes posteriores. La proyección base usa el promedio de incrementos positivos de los últimos tres cortes; los escenarios optimista y conservador aplican ±20% al ritmo base.
 - La zona horaria de cálculo es `America/Santiago`.
-- El botón **Corte BHP · 06-11 08:00** aplica exactamente la referencia del 6 de noviembre de 2026 a las 08:00 de Chile. Las versiones Gantt importadas antes de incorporar `planned_hh` deben reimportarse una vez para poblar la columna HH; la migración no inventa ese dato.
+- Las versiones Gantt importadas antes de incorporar `planned_hh` deben reimportarse una vez para poblar la columna HH; la migración no inventa ese dato.
 
 ### Usuarios y permisos
 

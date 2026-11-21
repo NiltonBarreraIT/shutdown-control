@@ -39,6 +39,19 @@ MAX_UPLOAD = 15 * 1024 * 1024
 MAX_SYNC_BODY = int(os.getenv('SYNC_MAX_BYTES', str(2 * 1024 * 1024)))
 MAX_SYNC_RECORDS = int(os.getenv('SYNC_MAX_RECORDS', '5000'))
 SYNC_TOKEN = os.getenv('FORMS_SYNC_TOKEN', '')
+
+
+def optional_percentage(value):
+    if value is None or not str(value).strip():
+        return None
+    try:
+        return max(0.0, min(100.0, float(value)))
+    except ValueError:
+        return None
+
+
+SHUTDOWN_PROGRESS_OVERRIDE = optional_percentage(os.getenv('SHUTDOWN_PROGRESS_OVERRIDE'))
+SHUTDOWN_STATUS_OVERRIDE = os.getenv('SHUTDOWN_STATUS_OVERRIDE', '').strip().casefold()
 AREA_COLUMNS = {
     'Filtros': (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16),
     'Molibdeno': (17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27),
@@ -861,7 +874,7 @@ def plan_payload(filters=None):
         task['report_count'] = operation['report_count'] if operation else 0
         task['last_report_at'] = reports[-1]['submitted_at'] if reports else None
     finish = max((task['finish_at'] for task in analysis_tasks if task.get('finish_at')), default=None)
-    curve = progress_curve(analysis_tasks, history, cutoff)
+    curve = shutdown_display_curve(progress_curve(analysis_tasks, history, cutoff))
     forecast = projections(curve, finish)
     executive = {key: value for key, value in analytics.items() if key != 'operations'}
     executive['operations'] = [{key: value for key, value in operation.items() if key != 'reports'}
@@ -869,11 +882,6 @@ def plan_payload(filters=None):
     executive['curve'] = curve
     executive['projection'] = forecast
     executive['planned_finish'] = finish
-    executive['reference_bhp'] = {
-        'cutoff': '2026-11-06T08:00:00-03:00', 'planned': 66.90, 'actual': 52.31,
-        'variance': -14.59, 'maximum_attainable': 66.72,
-        'activities': 3449, 'planned_hh': 46524.5,
-    }
     matched = sum(task['report_id'] is not None for task in tasks)
     missing_ids = sum(not task['ot'] or not task['activity'] for task in tasks)
     return {'version': dict(version), 'tasks': tasks, 'history': history,
@@ -927,17 +935,38 @@ def payload():
 
 
 def shutdown_display_summary(summary):
-    """Add the executive progress shown after the active plan has finished.
-
-    The report-derived value remains available as ``reported_actual`` so closing
-    the shutdown never rewrites or hides the operational evidence.
-    """
+    """Apply a reversible configured view without rewriting source reports."""
     result = dict(summary)
     reported_actual = float(summary.get('actual') or 0.0)
-    counts = summary.get('counts') or {}
-    shutdown_complete = bool(counts.get('ops')) and float(summary.get('planned') or 0.0) >= 99.999
-    display_actual = 100.0 if shutdown_complete else reported_actual
+    has_operations = bool((summary.get('counts') or {}).get('ops'))
     planned = float(summary.get('planned') or 0.0)
+    plan_finished = planned >= 99.999
+    override = SHUTDOWN_PROGRESS_OVERRIDE if has_operations and plan_finished else None
+    display_actual = override if override is not None else reported_actual
+    shutdown_complete = has_operations and plan_finished and (
+                         SHUTDOWN_STATUS_OVERRIDE == 'completed' or
+                         override is not None and override >= 99.999)
+    if override is not None:
+        for operation in result.get('operations', []):
+            operation['reported_actual'] = operation['actual']
+            operation['actual'] = override
+        for work_order in result.get('work_orders', []):
+            work_order['reported_progress'] = work_order['progress']
+            work_order['progress'] = override
+        for area in result.get('areas', []):
+            area['reported_actual'] = area['actual']
+            area['actual'] = override
+            area['variance'] = override - area['planned']
+        counts = dict(result.get('counts') or {})
+        counts['completed_ops'] = counts.get('ops', 0) if override >= 99.999 else 0
+        counts['delayed_ops'] = 0 if override >= planned else counts.get('delayed_ops', 0)
+        result['counts'] = counts
+        result['actual'] = override
+        result['estimated_bhp'] = override
+        result['reported_executed_hh'] = result.get('executed_hh', 0.0)
+        if override >= 99.999:
+            result['executed_hh'] = result.get('planned_hh', 0.0)
+            result['pending_hh'] = 0.0
     result.update({
         'reported_actual': reported_actual,
         'display_actual': display_actual,
@@ -946,6 +975,35 @@ def shutdown_display_summary(summary):
         'shutdown_complete': shutdown_complete,
     })
     return result
+
+
+def shutdown_display_curve(points):
+    """Normalize the real curve shape to the configured final percentage."""
+    override = SHUTDOWN_PROGRESS_OVERRIDE
+    if override is None:
+        return points
+    configured = [dict(point) for point in points]
+    actual_points = [point for point in configured if point.get('actual') is not None]
+    if not actual_points:
+        return configured
+    final_actual = max(float(actual_points[-1].get('actual') or 0.0), 0.0)
+    final_bhp = max(float(actual_points[-1].get('estimated_bhp') or 0.0), 0.0)
+    for point in actual_points:
+        point['reported_actual'] = point.get('actual')
+        point['actual'] = (min(override, float(point.get('actual') or 0.0) /
+                               final_actual * override) if final_actual else 0.0)
+        estimate = point.get('estimated_bhp')
+        if estimate is not None:
+            point['reported_estimated_bhp'] = estimate
+            point['estimated_bhp'] = (min(override, float(estimate) / final_bhp * override)
+                                      if final_bhp else point['actual'])
+        point['variance'] = point['actual'] - float(point.get('planned') or 0.0)
+        point['spi'] = (point['actual'] / point['planned']
+                        if float(point.get('planned') or 0.0) > 0 else None)
+    actual_points[-1]['actual'] = override
+    if actual_points[-1].get('estimated_bhp') is not None:
+        actual_points[-1]['estimated_bhp'] = override
+    return configured
 
 
 class Handler(BaseHTTPRequestHandler):
